@@ -198,7 +198,7 @@ button.btn,.back,.filters select{min-height:44px}
   </div></div>
 <div id="toast" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a4d;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;display:none;z-index:40"></div>
 <div id="login"><form onsubmit="return doLogin()">
-  <h2>APEXPM WALLSTREET <span class="ago" style="letter-spacing:0">build 57</span></h2>
+  <h2>APEXPM WALLSTREET <span class="ago" style="letter-spacing:0">build 58</span></h2>
   <label>API address</label><input class="inp" id="l_api" placeholder="https://your-api-host (blank = this server)">
   <label>Dashboard token</label><input class="inp" id="l_tok" type="password" autocomplete="current-password">
   <button>Sign in</button>
@@ -1176,15 +1176,20 @@ async function downloadBackup(){
     setTimeout(()=>URL.revokeObjectURL(u), 10000); toast('Backup downloaded (' + Math.round(b.size/1024) + ' KB)');
   } catch(e) { toast('Backup failed: ' + e.message); }
 }
-// One confirmation (owner, 2026-11-24: "don't make me double confirm"): a single box says what will happen, a note
-// is optional, and OK does it. The typed word is gone from the page; the bot still requires it of any other caller.
+// One click (owner, 2026-11-29: "one click not twice confirming"): the button does it, with no box in between. The
+// change shows at once under "Recent status changes" and one more click moves it back. The typed word is still
+// required by the bot of any other caller; this page sends it.
+const STATUS_NOTE = {paper:'approved on the dashboard', suspended:'quarantined on the dashboard', research:'moved to the lab on the dashboard'};
+const STATUS_DONE = {paper:' is now on paper', suspended:' is quarantined (no orders)', research:' is back in the lab'};
+let STATUS_BUSY = false;
 async function setStatus(name, status){
-  const note = await ask(status==='paper' ? 'Put '+nice(name)+' on paper?' : (status==='suspended'?'Quarantine ':'Move to lab: ')+nice(name),
-    status==='paper' ? 'It places real paper orders from its next scan. Add a note if you like, then OK.' : status==='suspended'?'Shadow book: journaled, no orders. Add a note if you like.':'Shadow book for tuning. Add a note if you like.');
-  if(note===null) return;
-  const confirm = status==='paper' ? 'promote' : '';
-  const r = await api('/api/strategy/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,status,note:note||(status==='paper'?'approved on the dashboard':''),confirm})});
-  if(!r.ok) toast('Error: '+r.error); else toast('Done'); loadStrategies().catch(showErr); loadHome().catch(()=>{});
+  if (STATUS_BUSY) return; STATUS_BUSY = true;
+  try {
+    const r = await api('/api/strategy/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,status,note:STATUS_NOTE[status]||'changed on the dashboard',confirm:status==='paper'?'promote':''})});
+    toast(r.ok ? nice(name)+(STATUS_DONE[status]||' updated') : 'Nothing changed: '+r.error);
+  } catch(e) { toast('Could not change it: '+e.message); }
+  finally { STATUS_BUSY = false; }
+  loadStrategies().catch(showErr); loadHome().catch(()=>{});
 }
 
 async function loadDecisions(){
@@ -1205,13 +1210,13 @@ async function loadDecisions(){
 // a card that asks to activate or promote a lab strategy: approving it puts the strategy on paper
 const isPromo = x => !!x.subject && /^(Activate|Promote) /.test(x.title||'');
 async function resolveDecision(id, status, promote){
+  if (STATUS_BUSY) return; STATUS_BUSY = true;
   const doing = status==='approved' && promote;
-  const typed = await ask(doing ? 'Put '+nice(promote)+' on paper?' : (status==='approved'?'Approve':'Dismiss')+' decision #'+id,
-    doing ? 'It places real paper orders from its next scan. Add a note if you like, then OK.' : 'Add a note if you like, then OK.');
-  if(typed===null) return;
-  const confirm = doing ? 'promote' : '', note = typed || (doing ? 'approved on the dashboard' : '');
-  const r = await api('/api/decisions/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status,note,confirm})});
-  if(!r.ok) toast('Nothing changed: '+r.error); else toast(r.promoted ? nice(r.promoted)+' is now on paper' : 'Done');
+  try {
+    const r = await api('/api/decisions/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status,note:(status==='approved'?'approved':'dismissed')+' on the dashboard',confirm:doing?'promote':''})});
+    toast(!r.ok ? 'Nothing changed: '+r.error : r.promoted ? nice(r.promoted)+' is now on paper' : status==='approved' ? 'Approved' : 'Dismissed');
+  } catch(e) { toast('Could not change it: '+e.message); }
+  finally { STATUS_BUSY = false; }
   loadDecisions().catch(showErr);
 }
 const loaders = {overview: loadHome, positions: loadPositions, stats: loadStats, analytics: loadAnalytics, reports: loadReports, settings: loadSettings};
