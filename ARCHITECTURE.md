@@ -9,6 +9,10 @@ The system is a flow: market data → a snapshot → strategies → a conviction
 - **The scan loop** builds a snapshot of every symbol and asks every registered strategy for a signal.
 - **The real-time layer** streams every trade print and order update. Each print updates the price cache and runs the exit engine for open positions in that symbol, so exits fire within about a second. Fills, partial fills and cancels are pushed, not polled.
 
+## Extended hours (24/5)
+
+An optional desk trades the pre-market, after-hours and overnight sessions. Brokers accept only limit orders there, so every entry and target is a resting limit, and the stop is a price the desk watches and exits through with a marketable limit. Entries are skipped when the spread is too wide, the desk never trades a symbol the regular-hours book holds, and only strategies written for those sessions run on it. Its own backtester replays extended-hours bars and counts a fill only when a later bar trades through the limit (a touch is not a fill).
+
 ## The snapshot
 
 Every scan computes, from completed bars only: key price levels, a trend stack, market structure (swings, breaks of structure, imbalances, reactions at key levels), a volatility read, the trading session, and the day's context from the market calendar (events and the policy for them). Headlines are journaled so trades can be read against what the tape knew.
@@ -27,9 +31,9 @@ A signal carries an entry, stop, target, maximum hold and the level it is aiming
 |---|---|---|
 | Live | strategies the owner promoted to live | real |
 | Paper | strategies proving themselves | broker paper account |
-| Shadow | new ideas, tuned challengers and benched strategies | none; every signal journaled |
+| Shadow | new ideas, tuned challengers and benched strategies | none; stock signals are simulated to their exit, with costs |
 
-A strategy's book follows its status, and the risk layer runs the same gates on all three, so shadow and paper records compare like for like before a promotion.
+A strategy's book follows its status, and the risk layer runs the same gates on all three, so shadow and paper records compare like for like before a promotion. Shadow trades are kept in their own table, so nothing that sizes or limits the paper book ever reads them. A shadow strategy whose record clears the bar becomes one decision for the owner; nothing promotes itself.
 
 ## Journal
 

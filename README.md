@@ -14,11 +14,12 @@ This is the public framework. The strategies, their settings and the research be
 2. **It builds a snapshot** of every stock on every scan: key price levels, trend, market structure, volatility, time of day and today's events.
 3. **Strategies propose complete plans.** Each one answers with an entry, a stop, a target and how long to hold, or with nothing. Strategies never place orders and never manage exits.
 4. **Two gates decide.** A conviction gate requires several independent confirmations to agree. A risk layer that cannot be bypassed then applies the kill switch, daily loss limit, position limits and event-day rules, and sizes the trade to the market's volatility. Options trades pick the contract from the live chain.
-5. **Three books.** *Shadow* records what a strategy would have done, with no orders. *Paper* trades a broker paper account. *Live* uses real money, only for strategies the owner promoted.
+5. **Three books.** *Shadow* follows each stock signal a strategy would have taken to its exit, with simulated fills and costs, and no orders. *Paper* trades a broker paper account. *Live* uses real money, only for strategies the owner promoted.
 6. **Exits fire within a second** of the price reaching the plan's stop or target, from the real-time stream, in every book.
-7. **Everything is journaled** (every scan, signal, rejection, order, fill and exit, with the reason) and never deleted.
-8. **It learns and polices itself.** A daily review grades each strategy on its own record and benches losers automatically. A nightly tuner tests new versions on data they have never seen, and winners start in the shadow book. A warden checks that every job ran on time. An independent AI audit reviews the code and the record daily and weekly.
-9. **The owner is the only path up.** Nothing is promoted to paper or live without evidence and a human decision. The phone-first app shows the books, the decisions waiting, and a pause button.
+7. **It covers the extended sessions too** (pre-market, after-hours and overnight, five days a week) with its own rules: limit orders only, stops it watches itself because the broker accepts none outside regular hours, and a backtester that only counts a fill when the price actually trades through the order.
+8. **Everything is journaled** (every scan, signal, rejection, order, fill and exit, with the reason) and never deleted.
+9. **It learns and polices itself.** A daily review grades each strategy on its own record and benches losers automatically. A nightly tuner tests new versions on data they have never seen, and winners start in the shadow book. A warden checks that every job ran on time. An independent AI audit reviews the code and the record daily and weekly.
+10. **The owner is the only path up.** Nothing is promoted to paper or live without evidence and a human decision. The phone-first app shows the books, the decisions waiting, and a pause button.
 
 ## Safeguards
 
