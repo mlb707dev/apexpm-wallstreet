@@ -1,4 +1,4 @@
-"""Estimated broker pass-through fees per trade (owner, 2026-11-10: "where are fees on the trade results?").
+"""Estimated broker pass-through fees per trade.
 
 Alpaca charges no commission on self-directed stock and option trades; what remains are the regulatory and
 clearing fees it passes through. Rates below are from the Alpaca Clearing Brokerage Fee Schedule dated

@@ -1,11 +1,11 @@
-"""Session structure (the ICT-style session boxes on the owner's chart, 2026-11-07), for US equities:
+"""Session structure (ICT-style session boxes) for US equities:
 
   pre-market     04:00-09:29 ET: its high and low are levels the open reacts to
   opening range  09:30-09:59 ET (the first OR_MINUTES): its high and low frame the morning
   session name   premarket / am (09:30-11:30) / midday (11:30-13:30) / pm (13:30-16:00) / closed
 
 All from the 5-minute bars the loop and the backtester already hold; nothing is fetched. Bars are
-expected with a timezone-aware index (UTC); the owner's bars from Alpaca are.
+expected with a timezone-aware index (UTC); bars from Alpaca are.
 """
 from __future__ import annotations
 

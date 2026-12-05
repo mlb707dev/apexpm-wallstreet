@@ -53,7 +53,7 @@ ET = ZoneInfo("America/New_York")
 def snapshot_bar_fields(ltf) -> dict:
     """Current-bar and prior-bar fields for a MarketSnapshot, from an intraday frame (oldest → newest).
     The backtester fills these; the live loop must fill the same ones or strategies that look one or
-    two bars back (and the volume confirmations) can never fire. Found as a live fault 2026-11-04."""
+    two bars back (and the volume confirmations) can never fire."""
     n = len(ltf)
     last = ltf.iloc[-1]
     c = float(last["close"])
@@ -71,7 +71,7 @@ def vix_last_and_change(h):
     """(last, change vs the PREVIOUS SESSION'S CLOSE) from intraday ^VIX bars.
 
     The old code used the first bar of the 2-day window, i.e. early yesterday, as "previous close":
-    on 2026-11-10 that showed 19.83 (-5.00) when the real change vs Nov 9's 19.92 close (Cboe) was -0.09."""
+    that badly overstated the day's change."""
     if h is None or len(h) == 0:
         return None, None
     closes = h["Close"] if "Close" in h else h["close"]
@@ -313,20 +313,14 @@ class Bot:
             sl = {"pm_high": 0.0, "pm_low": 0.0, "or_high": 0.0, "or_low": 0.0}
         if any(sl.values()):
             safe(self.journal.set_state, f"session_levels:{symbol}", json.dumps(sl))
-        g = None
-        if self.cfg.gex_enabled and "/" not in symbol and symbol not in self._scan_extra:
-            try:
-                from . import gex as gexmod
-                g = gexmod.refresh(self.journal, self.broker, getattr(self, "obroker", None), symbol, price)
-            except Exception as exc:  # noqa: BLE001
-                self.log.debug("gex unavailable for %s: %s", symbol, exc)
+        g = None   # optional live-only overlay (private module, absent in this build)
         return MarketSnapshot(symbol=symbol, price=price, levels=lv, ribbon_ltf=rl, ribbon_htf=rh,
                               ltf_closes=list(ltf["close"].values), regime=regime,
                               reached_today=prev_reached, bar_index_today=max(0, mins) // self.cfg.bar_minutes,
                               minutes_since_open=mins, prev_ribbon_ltf=prev_rl, prev2_ribbon_ltf=prev2_rl,
                               ltf_ohlc=ltf_ohlc, htf_ohlc=htf_ohlc, pd_high=pd_hi, pd_low=pd_lo, day_open=day_open,
                               pm_high=sl["pm_high"], pm_low=sl["pm_low"], or_high=sl["or_high"], or_low=sl["or_low"],
-                              session=sess.session_name(now_et), gex=g if (g and g.get("ok")) else None, **bars)
+                              session=sess.session_name(now_et), overlay=g if (g and g.get("ok")) else None, **bars)
 
     def scan_once(self, now_utc: Optional[datetime] = None) -> List[Signal]:
         now_utc = now_utc or datetime.now(timezone.utc)
@@ -364,21 +358,21 @@ class Bot:
             return []
         if self.state.halted:
             return []
-        self._banger = self._banger_check(today)
-        if self._banger.halt:
+        self._profit_protect = self._profit_protect_check(today)
+        if self._profit_protect.halt:
             self.journal.set_state(f"halted:{today}", "1")
-            self.state.halted, self.state.halt_reason = True, "banger_floor"
-            self.log.error("HALT: banger floor touched (day gain %.2f <= floor %.2f, peak %.2f)",
-                           self.state.realized_pnl_today, self._banger.floor, self._banger.peak_gain)
+            self.state.halted, self.state.halt_reason = True, "profit_protect_floor"
+            self.log.error("HALT: profit-protection floor touched (day gain %.2f <= floor %.2f, peak %.2f)",
+                           self.state.realized_pnl_today, self._profit_protect.floor, self._profit_protect.peak_gain)
             with self.journal.tx() as c:
-                c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (datetime('now'), 'portfolio', 'banger_halt', ?)",
-                          (f"gain {self.state.realized_pnl_today:.2f} floor {self._banger.floor:.2f} peak {self._banger.peak_gain:.2f}",))
+                c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (datetime('now'), 'portfolio', 'profit_protect_halt', ?)",
+                          (f"gain {self.state.realized_pnl_today:.2f} floor {self._profit_protect.floor:.2f} peak {self._profit_protect.peak_gain:.2f}",))
             return []
         if band.max_daily_loss_pct > 0:
             cap = min(self.cfg.max_daily_loss, self.state.starting_equity * band.max_daily_loss_pct)
             dl = riskmod.check_daily_loss(self.state, cap)
         else:
-            dl = None   # hyper band: in-trade stops are the protection; no daily cap
+            dl = None   # daily stop off for this band: in-trade stops are the protection
         if dl:
             self.log.warning("forced DRY_RUN for today: %s", dl)
 
@@ -484,8 +478,8 @@ class Bot:
             self.log.warning("vix fetch failed: %s", exc)
 
     def _ladder_reset(self, equity: float, today: str, why: str) -> None:
-        """An account reset (or an unexplained equity jump) is a CASH MOVEMENT, not a new history
-        (owner, 2026-11-07): the difference between the new equity and the old baseline goes into the
+        """An account reset (or an unexplained equity jump) is a CASH MOVEMENT, not a new history:
+        the difference between the new equity and the old baseline goes into the
         cash ledger, which shifts the baselines (ladder_start, starting equity). Every trade stays, every
         statistic keeps counting it. The day's profit-lock peak restarts because the day's gain did."""
         from . import ledger
@@ -497,8 +491,8 @@ class Bot:
         self.journal.set_state("ladder_start", str(equity))
         self.journal.set_state(f"starting_equity:{today}", str(equity))
         self.journal.set_state("starting_equity", str(equity))
-        self.journal.set_state(f"banger_peak:{today}", "0")
-        self.journal.set_state(f"banger_active:{today}", "")
+        self.journal.set_state(f"profit_protect_peak:{today}", "0")
+        self.journal.set_state(f"profit_protect_active:{today}", "")
         if self.state is not None:
             self.state.starting_equity = equity
         with self.journal.tx() as c:
@@ -524,7 +518,7 @@ class Bot:
                 except ValueError:
                     pass
 
-    def _banger_check(self, today: str) -> riskmod.BangerDecision:
+    def _profit_protect_check(self, today: str) -> riskmod.ProfitProtectDecision:
         """Day gain = realized + unrealized today; peak and active flag persist per session date."""
         unreal = 0.0
         try:
@@ -537,21 +531,21 @@ class Bot:
         except Exception:  # noqa: BLE001
             unreal = 0.0
         gain = self.state.realized_pnl_today + unreal
-        prev_peak = float(self.journal.get_state(f"banger_peak:{today}", "0") or 0)
-        was_active = self.journal.get_state(f"banger_active:{today}") == "1"
+        prev_peak = float(self.journal.get_state(f"profit_protect_peak:{today}", "0") or 0)
+        was_active = self.journal.get_state(f"profit_protect_active:{today}") == "1"
         band = getattr(self, "_band", None)
-        trigger = band.banger_trigger_pct if band is not None else self.cfg.banger_trigger_pct
-        d = riskmod.banger_update(gain, self.state.starting_equity, prev_peak, was_active,
-                                  trigger_pct=trigger, floor_pct=self.cfg.banger_floor_pct,
-                                  size_mult=self.cfg.banger_size_mult, conviction_min=self.cfg.banger_conviction_min)
+        trigger = band.profit_protect_trigger_pct if band is not None else self.cfg.profit_protect_trigger_pct
+        d = riskmod.profit_protect_update(gain, self.state.starting_equity, prev_peak, was_active,
+                                  trigger_pct=trigger, floor_pct=self.cfg.profit_protect_floor_pct,
+                                  size_mult=self.cfg.profit_protect_size_mult, conviction_min=self.cfg.profit_protect_conviction_min)
         if d.peak_gain != prev_peak:
-            safe(self.journal.set_state, f"banger_peak:{today}", str(d.peak_gain))
+            safe(self.journal.set_state, f"profit_protect_peak:{today}", str(d.peak_gain))
         if d.active and not was_active:
-            safe(self.journal.set_state, f"banger_active:{today}", "1")
-            self.log.warning("BANGER MODE: day gain %.2f >= %.0f%% of %.2f; floor %.2f, size x%.2f, conviction >= %d",
-                             gain, self.cfg.banger_trigger_pct * 100, self.state.starting_equity, d.floor, d.size_mult, d.conviction_min)
+            safe(self.journal.set_state, f"profit_protect_active:{today}", "1")
+            self.log.warning("PROFIT PROTECTION: day gain %.2f >= %.0f%% of %.2f; floor %.2f, size x%.2f, conviction >= %d",
+                             gain, self.cfg.profit_protect_trigger_pct * 100, self.state.starting_equity, d.floor, d.size_mult, d.conviction_min)
             with self.journal.tx() as c:
-                c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (datetime('now'), 'portfolio', 'banger_mode_on', ?)",
+                c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (datetime('now'), 'portfolio', 'profit_protect_mode_on', ?)",
                           (f"gain {gain:.2f} of {self.state.starting_equity:.2f}",))
         return d
 
@@ -559,8 +553,8 @@ class Bot:
         assert self.state is not None
         taken: List[Signal] = []
         ctx = self._day_ctx or cal.day_context(now_et.date(), self.cfg.symbols, self.journal)
-        banger = getattr(self, "_banger", None)
-        size_mult = ctx.size_mult * (banger.size_mult if banger and banger.active else 1.0)
+        profit_protect = getattr(self, "_profit_protect", None)
+        size_mult = ctx.size_mult * (profit_protect.size_mult if profit_protect and profit_protect.active else 1.0)
         ecfg = EffectiveConfig(self.cfg, get_profile(self.journal, self.state.equity), size_mult, self.state.equity,
                                positions_exception_on=positions_exception(self.journal))
         snap = self.snapshot(symbol, today, now_utc)
@@ -657,9 +651,9 @@ class Bot:
                     except Exception as exc:  # noqa: BLE001
                         self.log.warning("shadow entry failed for %s %s: %s", strat.name, symbol, exc)
                 continue
-            conv_min = max(strat.conviction_min(self.cfg), banger.conviction_min if banger and banger.active else 0)
+            conv_min = max(strat.conviction_min(self.cfg), profit_protect.conviction_min if profit_protect and profit_protect.active else 0)
             if conv.score < conv_min:
-                reject(symbol, strat.name, f"low_conviction:{conv.score}" + (":banger" if banger and banger.active else ""),
+                reject(symbol, strat.name, f"low_conviction:{conv.score}" + (":profit_protect" if profit_protect and profit_protect.active else ""),
                        sig.direction, json.dumps(conv.factors))
                 continue
             first_min = int(getattr(self.cfg, "no_entry_first_min", 0) or 0)
@@ -684,7 +678,7 @@ class Bot:
             if sig.context.get("asset") == "option":
                 n, why_sz = size_contracts(self.state.equity, sig.entry, self.cfg.opt_premium_stop,
                                            ecfg.max_pos_pct, self.cfg.opt_max_premium_pct,
-                                           at_least_one=(ecfg.profile == "hyper"))
+                                           at_least_one=(ecfg.profile == "aggressive"))
                 if n < 1:
                     reject(symbol, strat.name, f"size:{why_sz}", sig.direction)
                     continue
@@ -706,7 +700,7 @@ class Bot:
                 qty = round(qty, 3) if self.cfg.fractional_shares else float(int(qty))
                 sz = sz.__class__(qty, sz.dollar_risk * cm, sz.kelly_full, sz.kelly_used, sz.vol_scale, qty * tsnap.price)
                 sig.context["confluence_mult"] = cm
-            # earned size: more only after the strategy has proven itself on filled trades (apexpm/earned.py)
+            # earned size: more only after the strategy has proven itself on filled trades (optional private module)
             try:
                 from . import earned as earnedmod
                 el = earnedmod.mult_for(self.journal, strat.name, self.cfg)
@@ -889,7 +883,7 @@ class Bot:
                             self.state.open_symbols.discard(t["symbol"])
                 # An order can fill in pieces (2 shares, then 0.454). The first piece opened the trade; every later
                 # update carries the cumulative quantity, and the journal must follow it or the trade is recorded
-                # at a fraction of its real size (found 2026-11-22: journal 0.454 TSLA, broker 2.454).
+                # at a fraction of its real size.
                 if ev["filled_qty"] > 0 and ev["event"] in ("fill", "partial_fill"):
                     for t in self.journal.open_trades():
                         if t["broker_order_id"] == ev["order_id"] and not trade_is_desk(t, self.registry):

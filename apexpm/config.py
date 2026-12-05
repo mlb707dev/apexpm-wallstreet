@@ -68,14 +68,14 @@ class Config:
     bar_minutes: int = field(default_factory=lambda: _i("BAR_MINUTES", 5))
     htf_bar_minutes: int = field(default_factory=lambda: _i("HTF_BAR_MINUTES", 15))
     no_entry_after: str = field(default_factory=lambda: _s("NO_ENTRY_AFTER", "15:30"))
-    # No orders in the first minutes after the bell (owner, 2026-11-13, after paper trade #23: bought TSLA 97 seconds
-    # after the open at the top of a one-minute spike, stopped the next minute). The ribbon is still built on
+    # No orders in the first minutes after the bell: an entry seconds after the open can buy the top of a
+    # one-minute spike. The ribbon is still built on
     # pre-market bars and 1-minute ranges run several times wider. The lab keeps simulating these entries, so the
     # journal keeps measuring whether the rule earns its keep. 0 turns it off. Strategies built for the open
     # (trades_the_open = True) are exempt.
     no_entry_first_min: int = field(default_factory=lambda: _i("NO_ENTRY_FIRST_MIN", 15))
     # A strategy whose last N paper trades closed today were all losses places no more orders today (0 = off).
-    # Owner, 2026-11-24, after three stop-outs of one strategy in one afternoon.
+    # Keeps one strategy from repeating the same mistake through a bad afternoon.
     pause_after_losses: int = field(default_factory=lambda: _i("PAUSE_AFTER_LOSSES", 2))
     flat_by: str = field(default_factory=lambda: _s("FLAT_BY", "15:55"))
 
@@ -108,21 +108,13 @@ class Config:
     kill_dd_pct: float = field(default_factory=lambda: _f("KILL_DD_PCT", 0.05))          # default outside any band; bands override
     kill_dd_hard_pct: float = field(default_factory=lambda: _f("KILL_DD_HARD_PCT", 0.5))  # backstop that no band can turn off
     max_daily_loss: float = field(default_factory=lambda: _f("MAX_DAILY_LOSS", 200.0))
-    max_trades_per_day: int = field(default_factory=lambda: _i("MAX_TRADES_PER_DAY", 20))   # a cap, not a quota; bands set 20 (owner 2026-11-07)
+    max_trades_per_day: int = field(default_factory=lambda: _i("MAX_TRADES_PER_DAY", 20))   # a cap, not a quota
     max_positions: int = field(default_factory=lambda: _i("MAX_POSITIONS", 3))
     stop_cooldown_min: int = field(default_factory=lambda: _i("STOP_COOLDOWN_MIN", 30))
     live_abort_delay_sec: int = field(default_factory=lambda: _i("LIVE_ABORT_DELAY_SEC", 10))
 
 
 
-    # EMA hold (owner's recipe) false-breakout switches
-    eh_require_htf: bool = field(default_factory=lambda: _b("EH_REQUIRE_HTF", True))
-    eh_require_volume: bool = field(default_factory=lambda: _b("EH_REQUIRE_VOLUME", True))
-    eh_vol_mult: float = field(default_factory=lambda: _f("EH_VOL_MULT", 1.0))
-    eh_require_room: bool = field(default_factory=lambda: _b("EH_REQUIRE_ROOM", True))
-    eh_min_room_atr: float = field(default_factory=lambda: _f("EH_MIN_ROOM_ATR", 0.1))
-    eh_first_minutes: int = field(default_factory=lambda: _i("EH_FIRST_MINUTES", 210))
-    eh_skip_lunch: bool = field(default_factory=lambda: _b("EH_SKIP_LUNCH", True))
 
     # Overnight desk (extended + overnight sessions, apexpm/overnight.py). OFF by default; its strategies sit in
     # the lab (research) until the owner promotes one by typed decision. Limit orders only, extended_hours=True.
@@ -149,7 +141,7 @@ class Config:
     suspend_loss_streak: int = field(default_factory=lambda: _i("SUSPEND_LOSS_STREAK", 6))
 
     # Webhook
-    # Weekly recap email (owner, 2026-11-01): Friday evenings after the close. Secrets never logged.
+    # Weekly recap email: Friday evenings after the close. Secrets never logged.
     smtp_host: str = field(default_factory=lambda: _s("SMTP_HOST", ""))
     smtp_port: int = field(default_factory=lambda: _i("SMTP_PORT", 587))
     smtp_user: str = field(default_factory=lambda: _s("SMTP_USER", ""), repr=False)
@@ -166,20 +158,21 @@ class Config:
 
     # Options
     options_enabled: bool = field(default_factory=lambda: _b("OPTIONS_ENABLED", True))
-    opt_premium_stop: float = field(default_factory=lambda: _f("OPT_PREMIUM_STOP", 0.5))
-    opt_premium_target: float = field(default_factory=lambda: _f("OPT_PREMIUM_TARGET", 1.0))
-    opt_max_premium_pct: float = field(default_factory=lambda: _f("OPT_MAX_PREMIUM_PCT", 0.5))   # of equity, per position
-    opt_min_dte: int = field(default_factory=lambda: _i("OPT_MIN_DTE", 0))
-    opt_max_dte: int = field(default_factory=lambda: _i("OPT_MAX_DTE", 2))
+    # example defaults; set your own in .env
+    opt_premium_stop: float = field(default_factory=lambda: _f("OPT_PREMIUM_STOP", 0.3))
+    opt_premium_target: float = field(default_factory=lambda: _f("OPT_PREMIUM_TARGET", 0.6))
+    opt_max_premium_pct: float = field(default_factory=lambda: _f("OPT_MAX_PREMIUM_PCT", 0.05))   # of equity, per position
+    opt_min_dte: int = field(default_factory=lambda: _i("OPT_MIN_DTE", 7))
+    opt_max_dte: int = field(default_factory=lambda: _i("OPT_MAX_DTE", 30))
     opt_flat_before_close_min: int = field(default_factory=lambda: _i("OPT_FLAT_BEFORE_CLOSE_MIN", 20))
 
-    # Banger rule (owner, 2026-11-04): day gain >= BANGER_TRIGGER_PCT x session-start equity -> defensive mode:
-    # floor at BANGER_FLOOR_PCT of the peak day gain (halt for the day if touched), size x BANGER_SIZE_MULT,
-    # entries only at conviction >= BANGER_CONVICTION_MIN. BANGER_TRIGGER_PCT=0 disables.
-    banger_trigger_pct: float = field(default_factory=lambda: _f("BANGER_TRIGGER_PCT", 1.0))
-    banger_floor_pct: float = field(default_factory=lambda: _f("BANGER_FLOOR_PCT", 0.8))
-    banger_size_mult: float = field(default_factory=lambda: _f("BANGER_SIZE_MULT", 0.25))
-    banger_conviction_min: int = field(default_factory=lambda: _i("BANGER_CONVICTION_MIN", 3))
+    # Profit-protection rule: day gain >= PROFIT_PROTECT_TRIGGER_PCT x session-start equity -> defensive mode:
+    # floor at PROFIT_PROTECT_FLOOR_PCT of the peak day gain (halt for the day if touched), size x PROFIT_PROTECT_SIZE_MULT,
+    # entries only at conviction >= PROFIT_PROTECT_CONVICTION_MIN. PROFIT_PROTECT_TRIGGER_PCT=0 disables.
+    profit_protect_trigger_pct: float = field(default_factory=lambda: _f("PROFIT_PROTECT_TRIGGER_PCT", 1.0))
+    profit_protect_floor_pct: float = field(default_factory=lambda: _f("PROFIT_PROTECT_FLOOR_PCT", 0.8))
+    profit_protect_size_mult: float = field(default_factory=lambda: _f("PROFIT_PROTECT_SIZE_MULT", 0.25))
+    profit_protect_conviction_min: int = field(default_factory=lambda: _i("PROFIT_PROTECT_CONVICTION_MIN", 3))
     # Go-live gate: all must pass before live funding
     ready_min_trades: int = field(default_factory=lambda: _i("READY_MIN_TRADES", 30))
     ready_max_dd_pct: float = field(default_factory=lambda: _f("READY_MAX_DD_PCT", 0.30))
@@ -188,8 +181,8 @@ class Config:
     conviction_min: int = field(default_factory=lambda: _i("CONVICTION_MIN", 0))
     # earned size (private module): size grows only after a strategy proves itself. Never lifts the hard caps.
     earned_size_enabled: bool = field(default_factory=lambda: _b("EARNED_SIZE_ENABLED", True))
-    # optional live-only overlay (private module, absent here). GEX_ENABLED=0 switches it off.
-    gex_enabled: bool = field(default_factory=lambda: _b("GEX_ENABLED", True))
+    # optional live-only overlay (private module, absent here). OVERLAY_ENABLED=0 switches it off.
+    overlay_enabled: bool = field(default_factory=lambda: _b("OVERLAY_ENABLED", True))
 
     # Exit engine
     exit_be_at_r: float = field(default_factory=lambda: _f("EXIT_BE_AT_R", 0.0))

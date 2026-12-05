@@ -1,4 +1,4 @@
-"""Shadow book: lab strategies trade on paper-free simulation so they earn forward evidence (owner, 2026-11-10).
+"""Shadow book: lab strategies trade on paper-free simulation so they earn forward evidence.
 
 Before this, a lab strategy that fired only journaled "research_observed" and was never followed to an exit,
 so the shadow book was empty and nothing but backtests could argue for a promotion.
@@ -13,7 +13,7 @@ Rules, mirroring what the strategy would do if promoted:
             conviction minimum opens a simulated trade at the current price plus slippage (BT_SLIPPAGE per
             share for stocks, 2 bps for crypto); one open trade per strategy and ticker; 20 per strategy per
             day; 30 minutes after a shadow stop on that strategy and ticker
-  size      full hyper size: the paper account's equity times the profile's max position share (fractional)
+  size      full size: the paper account's equity times the profile's max position share (fractional)
   exits     the shared exit engine (stop, breakeven, runner, target) on each scan's bar high/low, plus max hold
             and the flat-by cutoff for stocks; exits pay slippage too
   skipped   option signals (no option prices in the simulation yet)
@@ -323,9 +323,8 @@ def readiness(journal, registry) -> List[Dict[str, Any]]:
         if registry.status(name) != "research":
             continue
         # the bar is judged on the tickers the strategy would actually trade; scanner-sourced trades are a separate record
-        # ... and only what the account can actually place (2026-11-24): it is cash and long-only, and crypto is never
-        # ordered, so a record made of short or crypto trades says nothing about what paper would do. Cards raised on
-        # such records put two strategies on paper whose lab edge was on the short side.
+        # ... and only what the account can actually place: it is cash and long-only, and crypto is never
+        # ordered, so a record made of short or crypto trades says nothing about what paper would do.
         rs = [dict(r) for r in journal.q("SELECT * FROM shadow_trades WHERE strategy=? AND status='closed' AND pnl IS NOT NULL "
                                          "AND COALESCE(notes, '') NOT LIKE ? AND direction='long' AND symbol NOT LIKE '%/%'", (name, SCANNER_TAG))]
         if not rs:

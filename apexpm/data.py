@@ -95,7 +95,7 @@ class DataFeed:
                  overnight_feed: str = "boats", start: Optional[datetime] = None, end: Optional[datetime] = None) -> pd.DataFrame:
         """All-session bars for the overnight desk, tagged with a `session` column like the history files:
         `feed` for pre/rth/after-hours and the BOATS feed for 20:00-04:00. On the free plan BOATS bars are
-        15 minutes delayed and the IEX tape is thin outside regular hours (research/overnight/thesis.md)."""
+        15 minutes delayed and the IEX tape is thin outside regular hours."""
         from alpaca.data.requests import StockBarsRequest
         from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
         from .ext_sessions import session_of_index

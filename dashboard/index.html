@@ -130,7 +130,7 @@ input.inp{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line)
 .tr .m{color:var(--dim);margin-top:4px;line-height:1.5}
 .tr .m span{color:var(--text)}
 @media(min-width:700px){.sc .big{grid-template-columns:repeat(6,1fr)}.filters{grid-template-columns:repeat(4,1fr)}}
-/* ---- phone layout (owner, 2026-11-10): nothing may be wider than the screen; no overflow-x:hidden ---- */
+/* ---- phone layout: nothing may be wider than the screen; no overflow-x:hidden ---- */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 header{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
 .hbar{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
@@ -288,7 +288,7 @@ button.btn,.back,.filters select{min-height:44px}
   <div class="card" id="datacard"><h3>Your data</h3><div class="empty">Loading…</div></div>
   <div class="card" id="cashcard"><h3>Cash movements</h3><div class="empty">Loading…</div></div>
   <div class="card"><h3>Account reset</h3>
-    <p>After resetting the paper account at the broker, start a new ladder so Started with, the go-live drawdown and the banger peak restart at the new equity. The bot also detects a reset on its own when equity jumps with no trades that day.</p>
+    <p>After resetting the paper account at the broker, start a new ladder so Started with, the go-live drawdown and the profit-protection peak restart at the new equity. The bot also detects a reset on its own when equity jumps with no trades that day.</p>
     <div class="actions"><button class="btn warn" onclick="ladderReset()">Record an account reset</button></div></div>
 </section>
 </main>
@@ -352,7 +352,7 @@ function renderBot(b){
     <div class="row"><span>Paper book</span><b style="white-space:normal;text-align:right">${(b.books&&b.books.paper||[]).join(', ')||'none'}</b></div>
     <div class="row"><span>Shadow book (lab + quarantine)</span><b style="white-space:normal;text-align:right">${(b.books&&b.books.shadow||[]).join(', ')||'none'}</b></div>
     <div class="row"><span>Decisions waiting</span><b class="${b.pending_decisions?'neg':''}">${b.pending_decisions||0}</b></div>
-    <div class="row"><span>Banger mode</span><b>${b.banger&&b.banger.active?'<span class="neg">ON · peak '+money(b.banger.peak)+' · floor '+(b.banger.floor_pct*100).toFixed(0)+'%</span>':'off (arms at +'+((b.banger?b.banger.trigger_pct:1)*100).toFixed(0)+'% day gain)'}</b></div>
+    <div class="row"><span>Profit protection</span><b>${b.profit_protect&&b.profit_protect.active?'<span class="neg">ON · peak '+money(b.profit_protect.peak)+' · floor '+(b.profit_protect.floor_pct*100).toFixed(0)+'%</span>':'off (arms at +'+((b.profit_protect?b.profit_protect.trigger_pct:1)*100).toFixed(0)+'% day gain)'}</b></div>
     <div class="row"><span>Go-live gate (${b.readiness?b.readiness.target_date:''})</span><b class="${b.readiness&&b.readiness.ready?'pos':'neg'}">${b.readiness?(b.readiness.ready?'READY':'NOT READY · '+b.readiness.checks.filter(c=>!c.ok).map(c=>c.name+' ('+c.value+')').join(', ')):'—'}</b></div>
     <div class="row"><span>Kill switch</span><b>${b.halted?'<span class="neg">HALTED</span>':'armed · '+(b.effective.kill_dd_pct*100).toFixed(0)+'% DD'}</b></div>
     <div class="row"><span>New entries</span><b>${b.entries_paused?'<span class="neg">PAUSED</span>':'<span class="pos">open</span>'}</b></div>
@@ -421,7 +421,7 @@ async function loadHarness(){
     const w = await api('/api/warden'); const l = w.last; const el = $('#harness');
     if(!l){ el.innerHTML = '<div class="empty">Job check: none yet. The first one runs 30 minutes after the bot starts.</div>'; return; }
     const bad = l.checks.filter(c=>!c.ok);
-    // a failed job is a system alert at the top of the Overview, never a strategy decision (owner, 2026-11-10)
+    // a failed job is a system alert at the top of the Overview, never a strategy decision
     // one line per alert, each with when it was first flagged and when it was last checked, and its own close button.
     // Closing is saved on the bot, so it stays closed on every device; the same job failing again later is a new alert.
     SYS_ALERTS = w.alerts || [];
@@ -488,7 +488,7 @@ async function loadHome(){
   const keys = ['auto'].concat(Object.keys(st.profiles));
   $('#seg').style.gridTemplateColumns = 'repeat('+keys.length+',1fr)';
   $('#seg').innerHTML = keys.map(k=>`<button class="${(st.profile_mode==='auto'?k==='auto':k===st.profile)?'on':''}" onclick="setProfile('${k}')">${k}${k==='auto'?' ('+st.profile+')':''}</button>`).join('');
-  $('#profblurb').textContent = (st.profile_mode==='auto' ? 'Auto by equity: hyper growth to $10k (no daily stop, full size, 20 trades), growth to $50k (first safeguards), standard above. Now: ' : '') + st.profiles[st.profile].blurb;
+  $('#profblurb').textContent = (st.profile_mode==='auto' ? 'Auto by equity band: safeguards tighten as the account grows. Now: ' : '') + st.profiles[st.profile].blurb;
 }
 let PLAN = null, PLAN_SYM = null;
 function ladder(m, price, extra){
@@ -525,16 +525,16 @@ function renderPlan(){
     const band = above==null ? `beyond the ${d>=0?'+':'−'}${below} level` : `between ${d>=0?'+':'−'}${below||'0'} and ${d>=0?'+':'−'}${above}`;
     where = `<p style="margin:6px 0 10px;white-space:normal">Price is <b class="${cls(d)}">${ad.toFixed(2)} ATR ${side}</b> the previous close, ${band}.${r.open?` It opened at ${fmt(r.open)} (${(r.open>=lv.anchor?'+':'')}${((r.open-lv.anchor)/lv.atr).toFixed(2)} ATR).`:''}</p>`;
   }
-  const sl = p.session_levels || {}, g = p.gex;
+  const sl = p.session_levels || {}, g = p.overlay;
   const extra = [
     {label:'Pre-market high', v:sl.pm_high, style:'border-left:3px solid #8b5cf6'}, {label:'Pre-market low', v:sl.pm_low, style:'border-left:3px solid #8b5cf6'},
     {label:'Opening-range high', v:sl.or_high, style:'border-left:3px solid #f59e0b'}, {label:'Opening-range low', v:sl.or_low, style:'border-left:3px solid #f59e0b'},
   ];
-  const gexLine = p.gex_text ? `<p class="ago" style="margin:0 0 6px;white-space:normal">Overlay: ${p.gex_text}.</p>` : '';
+  const overlayLine = p.overlay_text ? `<p class="ago" style="margin:0 0 6px;white-space:normal">Overlay: ${p.overlay_text}.</p>` : '';
   const strip = `<div class="kv" style="margin:6px 0 4px"><div><div class="k">Price now</div><div class="v sm">${price!=null?fmt(price):'—'}</div></div><div><div class="k">Previous close</div><div class="v sm">${fmt(lv.anchor)}</div></div><div><div class="k">Today's open</div><div class="v sm">${r.open?fmt(r.open):'—'}</div></div><div><div class="k">Day high</div><div class="v sm pos">${r.high?fmt(r.high):'—'}</div></div><div><div class="k">Day low</div><div class="v sm neg">${r.low?fmt(r.low):'—'}</div></div><div><div class="k">Day ATR</div><div class="v sm">${fmt(lv.atr)} <span class="ago">${(lv.atr/lv.anchor*100).toFixed(1)}%${r.high&&r.low?` · ${Math.round((r.high-r.low)/lv.atr*100)}% used`:''}</span></div></div></div>`;
   const other = (title, m) => m ? `<details style="margin-top:8px"><summary style="font-size:12px;color:var(--dim);cursor:pointer">${title} levels · anchor ${fmt(m.anchor)} · ATR ${fmt(m.atr)} (${(m.atr/m.anchor*100).toFixed(1)}%)</summary>${ladder(m, price)}</details>` : '';
   $('#plan').innerHTML = `<h3>Key levels <span class="ago">${p.symbol} · ${whenDay(p.date)}</span></h3>${chips}${strip}${where}
-    ${gexLine}<p style="margin:4px 0 6px;color:#fff;font-weight:600">Today's ladder <span class="ago">ATR steps plus pre-market, opening-range and overlay levels</span></p>${ladder(lv, price, extra)}${other('Week', p.week)}${other('Month', p.month)}`;
+    ${overlayLine}<p style="margin:4px 0 6px;color:#fff;font-weight:600">Today's ladder <span class="ago">ATR steps plus pre-market, opening-range and overlay levels</span></p>${ladder(lv, price, extra)}${other('Week', p.week)}${other('Month', p.month)}`;
 }
 function greeks(t){
   const g=(x,v)=>{ if(!x) return 'n/a'; const p=[]; if(x.delta!=null)p.push('Δ'+x.delta.toFixed(2)); if(x.gamma!=null)p.push('Γ'+x.gamma.toFixed(3)); if(x.theta!=null)p.push('Θ'+x.theta.toFixed(2)); if(x.vega!=null)p.push('ν'+x.vega.toFixed(2)); if(x.iv!=null)p.push('IV '+(x.iv*100).toFixed(0)+'%'); if(v!=null)p.push('VIX '+v.toFixed(1)); return p.join(' '); };
@@ -1130,7 +1130,7 @@ async function loadStrategies(){
 async function ladderReset(){
   const confirm = await ask('Record an account reset', 'The difference between the new balance and the old baseline is written to the cash ledger. Baselines move; every trade and every statistic stays. Type reset to continue.');
   if(confirm===null) return;
-  const note = await ask('Why?', 'e.g. paper account reset to $1,000'); if(note===null) return;
+  const note = await ask('Why?', 'e.g. paper account reset'); if(note===null) return;
   const r = await api('/api/settings/ladder_reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm,note})});
   if(!r.ok) toast('Error: '+r.error); else toast('Reset noted: recorded as a cash movement on the bot\'s next pass');
 }
@@ -1176,7 +1176,7 @@ async function downloadBackup(){
     setTimeout(()=>URL.revokeObjectURL(u), 10000); toast('Backup downloaded (' + Math.round(b.size/1024) + ' KB)');
   } catch(e) { toast('Backup failed: ' + e.message); }
 }
-// One click (owner, 2026-11-29: "one click not twice confirming"): the button does it, with no box in between. The
+// One click: the button does it, with no box in between. The
 // change shows at once under "Recent status changes" and one more click moves it back. The typed word is still
 // required by the bot of any other caller; this page sends it.
 const STATUS_NOTE = {paper:'approved on the dashboard', suspended:'quarantined on the dashboard', research:'moved to the lab on the dashboard'};
@@ -1245,7 +1245,7 @@ function tabFade(){
 }
 $('#tabs').addEventListener('scroll', tabFade, {passive: true}); window.addEventListener('resize', tabFade); tabFade();
 document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { b.scrollIntoView({inline: 'center', block: 'nearest', behavior: 'smooth'}); setTimeout(tabFade, 400); }));
-// ---- Stats: plain trade results by window and book, sliced any way (owner, 2026-11-10) ----------------
+// ---- Stats: plain trade results by window and book, sliced any way ----------------
 const ST = {data: null, win: '24h', book: 'live', f: {}, show: 50};
 const ST_WIN = [['24h', '24 hours'], ['5d', '5 days'], ['30d', '30 days'], ['all', 'All time']];
 const ST_BOOK = [['live', 'Live book'], ['shadow', 'Shadow book'], ['both', 'Both']];
@@ -1387,7 +1387,7 @@ async function loadAll(){ await loadHome(); }
     if (!ok) { showLogin(); return; }
   }
   loadAll().catch(showErr);
-  // Fresh data, always (owner, 2026-11-10: a phone kept showing decisions dismissed hours earlier). iPhone
+  // Fresh data, always. iPhone
   // freezes a background page and shows it as it was; so refresh the moment the app is back in front, and
   // say plainly when what is on screen is older than two minutes instead of failing silently.
   let LAST_OK = Date.now();

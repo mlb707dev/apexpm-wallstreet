@@ -4,7 +4,7 @@ Usage:
   .venv/bin/python scripts/tune.py                      # all bases, 12 new combos each, no submit
   .venv/bin/python scripts/tune.py --n 24 --submit      # and POST challengers to the live dashboard
   .venv/bin/python scripts/tune.py --bases <base1>,<base2> --symbols SPY,QQQ
-Results accumulate in data/tuning/results.jsonl; the study lands in research/studies/.
+Results accumulate in data/tuning/results.jsonl; the study lands in data/tuning/studies/.
 """
 from __future__ import annotations
 
@@ -54,8 +54,8 @@ def main():
     results = tuner.run(bases, symbols, a.n, a.seed, a.workers, long_only=long_only)
     when = date.today().isoformat()
     md = tuner.report_md(results, symbols, when)
-    os.makedirs("research/studies", exist_ok=True)
-    path = f"research/studies/tuning-{when}.md"
+    os.makedirs("data/tuning/studies", exist_ok=True)
+    path = f"data/tuning/studies/tuning-{when}.md"
     open(path, "w").write(md)
     print(md)
     print("written:", path)

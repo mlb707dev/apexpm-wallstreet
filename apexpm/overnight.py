@@ -3,7 +3,7 @@
 Feature-flagged (OVERNIGHT_ENABLED, default off). Runs only strategies that carry `ext_sessions`
 (private recipes); the regular-hours scan never runs them and never manages their trades.
 
-What is different from the regular-hours path, and why (research/overnight/thesis.md):
+What is different from the regular-hours path, and why:
   * limit orders only, extended_hours=True, TIF day, whole shares: Alpaca rejects market, stop, stop-limit,
     trailing and bracket orders outside 09:30-16:00
   * no stop orders exist after hours, so the stop is a price this desk watches: when the price reaches it

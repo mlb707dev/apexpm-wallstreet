@@ -34,25 +34,16 @@ from .config import Config
 
 STORE = "data/tuning/results.jsonl"
 SPLITS = (("train", 0, 2023), ("val", 2024, 2024), ("test", 2025, 9999))
-MIN_TRADES = {"train": 60, "val": 20, "test": 20}       # pooled across symbols
-MIN_TRADES_SYMBOL = 5                                  # per symbol, for the allowlist
-MIN_TEST_PF = 1.10
-IMPROVE_MARGIN_R = 0.02
+MIN_TRADES = {"train": 30, "val": 10, "test": 10}       # pooled across symbols (example floors)
+MIN_TRADES_SYMBOL = 3                                  # per symbol, for the allowlist
+MIN_TEST_PF = 1.0
+IMPROVE_MARGIN_R = 0.0
 
-# Overnight desk bases have their own time-split rule (research/overnight/thesis.md):
-#   overnight      pre-market / after-hours recipes on SIP history since 2021: the same calendar split, but a
-#                  smaller trade floor (event-driven, one trade per window) and a higher test PF floor,
-#                  because thin-session costs are the largest unknown
-#   overnight_short  any recipe that enters in the 20:00-04:00 session: BOATS history only starts 2024-09-16,
-#                  so the split is train 2024-09-16..2025-03-31, validate 2025-04..09, test 2025-10 on
-SPLIT_RULES = {
-    "classic": {"splits": (("train", "0000-01-01", "2023-12-31"), ("val", "2024-01-01", "2024-12-31"), ("test", "2025-01-01", "9999-12-31")),
-                "min_trades": MIN_TRADES, "min_test_pf": MIN_TEST_PF, "min_trades_symbol": MIN_TRADES_SYMBOL},
-    "overnight": {"splits": (("train", "0000-01-01", "2023-12-31"), ("val", "2024-01-01", "2024-12-31"), ("test", "2025-01-01", "9999-12-31")),
-                  "min_trades": {"train": 40, "val": 12, "test": 12}, "min_test_pf": 1.15, "min_trades_symbol": 4},
-    "overnight_short": {"splits": (("train", "2024-09-16", "2025-03-31"), ("val", "2025-04-01", "2025-09-30"), ("test", "2025-10-01", "9999-12-31")),
-                        "min_trades": {"train": 20, "val": 10, "test": 10}, "min_test_pf": 1.15, "min_trades_symbol": 3},
-}
+# Extended-hours bases may carry their own split rule (shorter history, thinner sessions). The public build
+# uses the classic split for all of them; set your own floors here.
+_CLASSIC = {"splits": (("train", "0000-01-01", "2023-12-31"), ("val", "2024-01-01", "2024-12-31"), ("test", "2025-01-01", "9999-12-31")),
+            "min_trades": MIN_TRADES, "min_test_pf": MIN_TEST_PF, "min_trades_symbol": MIN_TRADES_SYMBOL}
+SPLIT_RULES = {"classic": _CLASSIC, "overnight": _CLASSIC, "overnight_short": _CLASSIC}
 
 
 def is_overnight(base: str) -> bool:

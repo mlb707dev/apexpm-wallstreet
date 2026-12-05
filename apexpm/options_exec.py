@@ -51,8 +51,8 @@ class OptionsWrapper(Strategy):
         prem = c.ask if c.ask > 0 else c.mid
         if prem <= 0.05:
             return None, "premium_too_low"
-        stop_pct = getattr(cfg, "opt_premium_stop", 0.5)
-        tgt_pct = getattr(cfg, "opt_premium_target", 1.0)
+        stop_pct = getattr(cfg, "opt_premium_stop", 0.3)
+        tgt_pct = getattr(cfg, "opt_premium_target", 0.6)
         ctx = dict(sig.context)
         ctx.update({"asset": "option", "contract": c.symbol, "strike": c.strike, "expiry": c.expiry.isoformat(),
                     "option_type": c.type, "under_entry": sig.entry, "under_stop": sig.stop, "under_target": sig.target,
@@ -65,7 +65,7 @@ class OptionsWrapper(Strategy):
 
 def size_contracts(equity: float, premium: float, stop_pct: float, risk_pct: float, max_premium_pct: float,
                    at_least_one: bool = True) -> Tuple[int, Optional[str]]:
-    """Contracts for a given dollar-risk budget. `at_least_one` (hyper band) allows a single
+    """Contracts for a given dollar-risk budget. `at_least_one` (aggressive band) allows a single
     contract even when it exceeds the risk budget, as long as it fits the premium cap."""
     if premium <= 0:
         return 0, "bad_premium"

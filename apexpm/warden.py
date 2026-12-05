@@ -7,7 +7,7 @@ Duties it patrols (each with the evidence it looks for, and the repair it is all
                          a trade) today; from 15:30 ET every regular-hours strategy has at least one.
                          24/5 desk strategies are skipped (they scan in their own sessions; the overnight
                          desk duty covers them). A strategy only journals when a setup gets close, so a
-                         quiet morning is normal (one strategy's first look on 2026-11-09 came at 2:39 PM).
+                         quiet morning is normal (a strategy's first look can come mid-afternoon).
                                                                             no repair; flagged
   postmortems            no closed trade older than an hour without a review   repair: replay them
   brain                  thought since the newest review                        repair: think
@@ -21,7 +21,7 @@ Duties it patrols (each with the evidence it looks for, and the repair it is all
 
 A duty that still fails after its repair raises one SYSTEM ALERT per duty per day (shown at the top of
 the Overview and in the daily review), so a silent harness cannot stay silent. Job failures are not owner
-decisions (owner, 2026-11-10): they never go to "Needs your call"; they are fixed in the build. The warden never trades, never promotes, never changes settings.
+decisions: they never go to "Needs your call"; they are fixed in the build. The warden never trades, never promotes, never changes settings.
 """
 from __future__ import annotations
 

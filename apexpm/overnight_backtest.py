@@ -36,15 +36,10 @@ from .strategies.ext_base import ExtSnapshot, ExtStrategy
 
 ET = xs.ET
 # Marketable-exit slippage in basis points of price. A marketable limit pays roughly the whole quoted spread
-# in a thin session, so the per-symbol table is 1.5x the 90th-percentile quoted spread measured by
-# scripts/ext_spread_study.py (research/overnight/spreads.csv: SIP quotes pre/rth/ah, BOATS overnight,
-# 8 weekdays 2025-03..2026-10), floored at 3 bps. Spreads in 2021-2023 were likely wider than these recent
-# samples, so the research script also reports every recipe at 2x slippage (cfg.ext_slip_mult).
+# in a thin session, so measure your own spreads per symbol and session and fill _P90 (90th-percentile quoted
+# spread, bps, as (ah, overnight, pre, rth)); slippage is 1.5x that, floored at 3 bps.
 EXT_SLIP_BPS = {"rth": 3.0, "pre": 20.0, "ah": 20.0, "overnight": 25.0}       # symbols not measured
-_P90 = {"AAPL": (7.7, 8.2, 9.1, 1.5), "AMD": (10.7, 12.8, 17.9, 4.4), "AMZN": (9.2, 10.8, 14.2, 1.8),
-        "IWM": (1.9, 3.6, 1.8, 0.7), "META": (10.4, 14.6, 16.2, 5.3), "MSFT": (9.7, 12.3, 12.5, 2.6),
-        "NVDA": (4.8, 5.6, 4.7, 1.1), "QQQ": (1.0, 1.7, 1.0, 0.4), "SPY": (0.9, 2.0, 0.8, 0.3),
-        "TSLA": (4.6, 7.3, 7.6, 3.3)}                                          # (ah, overnight, pre, rth) p90 bps
+_P90: dict = {}
 EXT_SLIP_BPS_SYMBOL = {sym: {s: max(3.0, round(1.5 * v, 1)) for s, v in zip(("ah", "overnight", "pre", "rth"), vals)}
                        for sym, vals in _P90.items()}
 EXT_ENTRY_GOOD_FOR_MIN = 20

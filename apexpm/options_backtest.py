@@ -170,7 +170,7 @@ def summarize(trades: List[OptTrade], start_equity: float = 500.0, risk_pct: flo
     curve = []
     for t in trades:
         n = int((eq * risk_pct) // t.risk) if t.risk else 0
-        if n < 1 and risk_pct >= 0.25:        # hyper-style band: allow one contract if the premium fits
+        if n < 1 and risk_pct >= 0.25:        # aggressive-style band: allow one contract if the premium fits
             n = 1
         if n >= 1 and t.entry_prem * 100 * n > eq * max_premium_pct:
             n = int(eq * max_premium_pct // (t.entry_prem * 100))

@@ -1,4 +1,4 @@
-"""TTM Squeeze, the volatility-compression read on the owner's TradingView chart (2026-11-07).
+"""TTM Squeeze, the volatility-compression read.
 
   squeeze on    Bollinger Bands (20, 2.0) sit inside the Keltner Channel (20, 1.5 x ATR): the market is
                 coiling and a directional move usually follows

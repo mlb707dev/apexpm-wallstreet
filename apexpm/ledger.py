@@ -1,5 +1,5 @@
 """Cash ledger: deposits, withdrawals and account resets move the equity baseline; they never touch
-the trade history (owner, 2026-11-07: "ledger balance changes, but all trade history remains").
+the trade history.
 
 Every cash movement is one row in cash_flows with a signed amount (+ in, - out). Recording one shifts
 the baselines the risk and progress math use (ladder_start, starting_equity, today's starting equity)
@@ -8,8 +8,8 @@ by the same amount, so a withdrawal is not a drawdown and a deposit is not a win
 Sources
   broker     Alpaca's account activities (CSD deposits, CSW withdrawals), synced by the loop; each has
              the broker's activity id so it is recorded once
-  dashboard  the owner typed it in (Settings -> Cash movements)
-  reset      the owner reset the account at the broker: the difference between the new equity and the
+  dashboard  entered by hand (Settings -> Cash movements)
+  reset      the paper account was reset at the broker: the difference between the new equity and the
              old baseline is recorded as one movement
   detected   the loop saw equity jump at startup by more than any trade could explain
 """

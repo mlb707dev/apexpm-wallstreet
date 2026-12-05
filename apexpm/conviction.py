@@ -5,24 +5,9 @@ only) plus the snapshot. Each factor is a yes/no; the score is the count.
 The loop refuses any signal below CONVICTION_MIN and records which factors
 fired, so the journal can later show which confirmations actually mattered.
 
-Factors (owner's list, 2026-11-01):
-  level_break_volume   this bar crossed a daily ATR level in the trade direction with volume >= 1.2x the slot average
-  ema_cross            fast EMA crossed the mid EMA in the trade direction within the last 3 bars
-  htf_stack            15m EMA stack agrees
-  macd                 MACD histogram turned (crossed zero) in the trade direction within the last 3 bars, or is on the right side and rising
-  rsi                  RSI(14) crossed 50 in the direction within the last 3 bars, or left oversold/overbought in the direction
-  stoch                stochastic %K crossed %D in the direction from the 20/80 zones within the last 3 bars
-  anchor_side          price on the trade's side of the daily anchor
-Structure factors (2026-11-06, from apexpm.structure; present only when the snapshot carries OHLC bars):
-  bos_aligned          latest 5m break of structure is in the trade direction
-  htf_structure        15m swing trend (higher highs/lows or lower) agrees
-  ob_retest            price sits in a fresh order block of the trade direction
-  fvg_support          price sits in an open fair value gap of the trade direction
-  level_reaction       this bar rejected a key level (ATR level, anchor, prior-day high/low, open) in the trade direction
-Squeeze factors (2026-11-07, from apexpm.squeeze, the TTM Squeeze on the owner's chart; need OHLC bars):
-  squeeze_fire         the volatility squeeze released within the last 3 bars with momentum in the trade direction
-  momentum_aligned     squeeze momentum is on the trade's side and strengthening
-Private overlays may add further factors in the live build.
+Factors are grouped as trend and momentum confirmations (EMA stack and crosses, MACD, RSI, stochastic),
+volume at key levels, price structure, and volatility compression. Their definitions are in the code
+below; private overlays may add further factors in the live build.
 """
 from __future__ import annotations
 

@@ -3,7 +3,7 @@
 Usage: .venv/bin/python scripts/fetch_ext_history.py [SYM ...] [--start 2021-01-01]
 
 Kept apart from the regular-hours files (<SYM>_5m_alpaca.csv) the existing backtests read, which stay
-untouched. Two sources, measured 2026-11-07 (research/overnight/thesis.md):
+untouched. Two sources:
   * SIP (consolidated tape) for pre-market 04:00-09:30, regular hours and after-hours 16:00-20:00. The free
     plan serves SIP history as long as the request ends >= 15 minutes ago. The IEX feed the live loop uses
     is nearly empty outside regular hours (SPY: ~6 pre-market bars a day), so it cannot be the history.

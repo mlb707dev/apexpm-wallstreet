@@ -88,7 +88,7 @@ def _since_days(days: Optional[int]) -> str:
 
 
 def audit(journal, registry, cfg, days: Optional[int] = None) -> Dict[str, Any]:
-    """All-time by default (the owner's rule: learn from every trade); days= narrows the window."""
+    """All-time by default (learn from every trade); days= narrows the window."""
     since = _since_days(days)
     from . import variants as variantsmod
     expected = {}
@@ -112,7 +112,7 @@ def audit(journal, registry, cfg, days: Optional[int] = None) -> Dict[str, Any]:
         if "no_edge" in a["flags"]:
             title = f"demote {name} to shadow"
             detail = (f"{a['n']} trades since the ladder reset: expectancy {a['exp_r']:+.2f}R, PF {a['pf']}, "
-                      f"last 10 {a['last10_exp_r']:+.2f}R. Owner rule: only no-edge strategies move to shadow, and only by decision.")
+                      f"last 10 {a['last10_exp_r']:+.2f}R. Governance rule: only no-edge strategies move to shadow, and only by decision.")
             did = registry.propose("auditor", name, title, detail, "set status research (shadow) until a tuned variant earns its way back")
             proposals.append({"id": did, "title": title})
     # 24/5 strategies that have earned a look: one activation decision each for the owner (never promoted here)

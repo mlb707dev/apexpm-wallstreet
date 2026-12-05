@@ -57,7 +57,7 @@ class MarketSnapshot:
     or_low: float = 0.0
     session: str = ""                 # premarket / am / midday / pm / closed
     # optional live-only overlay (private module, absent in the public build)
-    gex: Optional[dict] = None
+    overlay: Optional[dict] = None
 
     def key_levels(self) -> List[float]:
         """Levels price is expected to react to: the ATR levels, the anchor, prior-day high/low, today's

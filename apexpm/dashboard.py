@@ -35,10 +35,8 @@ from . import variants as variantsmod
 from .ext_sessions import ET as _ET, session_at as _session_at
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard")
-# The full app lives outside the statically hosted folder and is served only behind the token: the
-# public host gets a login shell that fetches /app with the token (owner, 2026-11-07: nothing about the
-# build or the strategies is readable without the token).
-APP_HTML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webapp", "app.html")
+# The app page is served only behind the token (/ and /app).
+APP_HTML = os.path.join(STATIC_DIR, "index.html")
 STATIC_FILES = {"/manifest.json": "manifest.json", "/sw.js": "sw.js"}
 
 
@@ -150,7 +148,7 @@ class Api:
             "account": self._account(), "starting_equity": float(start) if start else None,
             "ladder_start": float(self.j.get_state("ladder_start") or start or 0) or None,
             "today": {"date": today, "realized_pnl": round(day_pnl, 2), "trades": trades_today,
-                      "loss_budget_left": round(max(0.0, cap + day_pnl), 2) if cap > 0 else None,   # None = no daily stop (hyper band)
+                      "loss_budget_left": round(max(0.0, cap + day_pnl), 2) if cap > 0 else None,   # None = daily stop off for this band
                       "max_daily_loss": round(cap, 2) if cap > 0 else None,
                       "open_positions": sum(1 for t in open_ if t["status"] == "open"),
                       "pending": sum(1 for t in open_ if t["status"] == "pending"),
@@ -190,14 +188,14 @@ class Api:
             "effective": {"max_pos_pct": eff.max_pos_pct, "max_trades_per_day": eff.max_trades_per_day,
                           "kelly_fraction": eff.kelly_fraction, "max_positions": eff.max_positions,
                           "max_daily_loss": self.cfg.max_daily_loss, "max_daily_loss_pct": eff.max_daily_loss_pct,
-                          "kill_dd_pct": eff.kill_dd_pct, "banger_trigger_pct": eff.banger_trigger_pct,
+                          "kill_dd_pct": eff.kill_dd_pct, "profit_protect_trigger_pct": eff.profit_protect_trigger_pct,
                           "stop_cooldown_min": self.cfg.stop_cooldown_min},
             "halted": self.j.get_state(f"halted:{et_date()}") == "1",
             "entries_paused": profiles.entries_paused(self.j),
             "positions_exception": profiles.positions_exception(self.j),
-            "banger": {"active": self.j.get_state(f"banger_active:{et_date()}") == "1",
-                       "peak": float(self.j.get_state(f"banger_peak:{et_date()}", "0") or 0),
-                       "trigger_pct": eff.banger_trigger_pct, "floor_pct": self.cfg.banger_floor_pct},   # the band's trigger, not the config default
+            "profit_protect": {"active": self.j.get_state(f"profit_protect_active:{et_date()}") == "1",
+                       "peak": float(self.j.get_state(f"profit_protect_peak:{et_date()}", "0") or 0),
+                       "trigger_pct": eff.profit_protect_trigger_pct, "floor_pct": self.cfg.profit_protect_floor_pct},   # the band's trigger, not the config default
             "readiness": self.readiness(),
             "max_positions_hard": profiles.MAX_POSITIONS_HARD,
             "key_fingerprint": (self.cfg.alpaca_api_key[:4] + "…") if self.cfg.alpaca_api_key else None,
@@ -260,8 +258,7 @@ class Api:
         return None
 
     def resolve_decision(self, decision_id: int, status: str, note: str, confirm: str = "") -> Dict[str, Any]:
-        """Approving an activation or promotion card DOES it (owner, 2026-11-10: two approvals of the 24/5 cards
-        changed nothing and the strategies stayed in the lab). It goes through the same typed gate as the
+        """Approving an activation or promotion card DOES it. It goes through the same typed gate as the
         Promote button; if the gate refuses, the card stays pending and the reason comes back."""
         if status not in ("approved", "dismissed"):
             return {"ok": False, "error": "bad_status"}
@@ -764,7 +761,7 @@ class Api:
 
     def plan(self) -> Optional[Dict[str, Any]]:
         # the headline row is the first configured symbol (SPY) on the latest plan date, never simply the
-        # last row written: that was XRP/USD and put its ATR on the Today card as SPY's (owner, 2026-11-10)
+        # last row written: that was XRP/USD and put its ATR on the Today card as SPY's
         last = self.j.q1("SELECT date FROM premarket_plans ORDER BY date DESC LIMIT 1")
         if not last:
             return None
@@ -805,13 +802,7 @@ class Api:
                 p["session_levels"] = json.loads(self.j.get_state(f"session_levels:{p['symbol']}") or "null")
             except Exception:  # noqa: BLE001
                 p["session_levels"] = None
-            try:
-                from . import gex as gexmod
-                g = gexmod.cached(self.j, p["symbol"])
-                p["gex"] = g if (g and g.get("ok")) else None
-                p["gex_text"] = gexmod.lines(g)
-            except Exception:  # noqa: BLE001
-                p["gex"], p["gex_text"] = None, None
+            p["overlay"], p["overlay_text"] = None, None   # optional overlay (private module, absent in this build)
             plans.append(p)
         d["plans"] = plans
         return d
@@ -831,7 +822,7 @@ class Api:
         return {"ok": True, "profile": name}
 
     def set_status(self, name: str, status: str, note: str, confirm: str = "") -> Dict[str, Any]:
-        """Promotion gate (owner, 2026-11-04). To paper: typed confirmation word + a reason, journaled.
+        """Promotion gate. To paper: typed confirmation word + a reason, journaled.
         To live: the server refuses unless the strategy passes the live readiness bar; no override."""
         if name not in self.reg.names():
             return {"ok": False, "error": "unknown_strategy"}

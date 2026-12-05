@@ -115,7 +115,7 @@ class Registry:
         st = self.status(name)
         if st == "live" and not self.cfg.paper and not self.cfg.dry_run:
             return "LIVE"
-        if st in ("paper", "live") and not self.cfg.dry_run:
+        if st in ("paper", "live") and not self.cfg.dry_run and self.cfg.paper:
             return "PAPER"
         return "DRY_RUN"
 
@@ -148,11 +148,11 @@ class Registry:
                              pnl=float(sum(r["pnl"] for r in all_rows)), pnl_window=float(sum(r["pnl"] for r in rows)))
 
     def live_readiness(self, name: str) -> dict:
-        """Owner's live bar (2026-11-04): a strategy may go LIVE only when, over ALL its closed PAPER
+        """Live bar: a strategy may go LIVE only when, over ALL its closed PAPER
         trades, it has >= cfg.ready_min_trades, positive expectancy, and a drawdown within
         cfg.ready_max_dd_pct of the ladder start. No override."""
         rows = [r for r in self.journal.closed_trades(name) if r["mode"] == "PAPER" and r["rr_realized"] is not None]
-        # all-time (owner, 2026-11-07): resets and withdrawals live in the cash ledger, not in the trade history
+        # all-time: resets and withdrawals live in the cash ledger, not in the trade history
         n = len(rows)
         exp = (sum(r["rr_realized"] for r in rows) / n) if n else None
         start = float(self.journal.get_state("ladder_start") or self.journal.get_state("starting_equity") or 0) or 0.0
