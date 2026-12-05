@@ -124,6 +124,8 @@ class Config:
     overnight_max_positions: int = field(default_factory=lambda: _i("OVERNIGHT_MAX_POSITIONS", 1))
     overnight_max_notional_pct: float = field(default_factory=lambda: _f("OVERNIGHT_MAX_NOTIONAL_PCT", 0.5))
     overnight_risk_pct: float = field(default_factory=lambda: _f("OVERNIGHT_RISK_PCT", 0.02))
+    # the desk sizes by the active profile when that profile is aggressive (full size); off = always the two caps above
+    overnight_follow_profile: bool = field(default_factory=lambda: _b("OVERNIGHT_FOLLOW_PROFILE", True))
     overnight_entry_good_for_min: int = field(default_factory=lambda: _i("OVERNIGHT_ENTRY_GOOD_FOR_MIN", 20))
     overnight_exit_limit_bps: float = field(default_factory=lambda: _f("OVERNIGHT_EXIT_LIMIT_BPS", 30.0))
     overnight_reprice_sec: int = field(default_factory=lambda: _i("OVERNIGHT_REPRICE_SEC", 60))

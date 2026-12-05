@@ -324,13 +324,27 @@ class OvernightDesk:
             out.append("symbol_open")
         if not self.can_trade(symbol, session, today):
             out.append("not_overnight_tradable" if session == "overnight" else "session_closed")
+        pause_n = int(getattr(self.cfg, "pause_after_losses", 0) or 0)
+        if pause_n > 0 and bot.journal.loss_streak_today(sig.setup, today) >= pause_n:
+            out.append("paused_after_losses")
+        # The free feed quotes one exchange only. After hours that one book is nearly empty, so its "spread" can
+        # read several percent on the most liquid names. On PAPER that quote is not a measure of the market: the
+        # entry is a limit at our price, which is the protection, and the quote is recorded on the trade. With
+        # real money, or on the full feed, the gate holds.
+        thin = session in ("pre", "ah") and self.cfg.overnight_feed == "iex" and bool(getattr(self.cfg, "paper", False))
         bid, ask = bot.feed.ext_quote(symbol, session, self.cfg.overnight_feed) if bot.feed.connected else (None, None)
         if bid and ask:
             spread_bps = (ask - bid) / ((ask + bid) / 2) * 1e4
             if spread_bps > self.cfg.overnight_max_spread_bps:
-                out.append(f"spread_{spread_bps:.0f}bps")
+                if thin:
+                    sig.context["quote_unreliable_bps"] = round(spread_bps)
+                else:
+                    out.append(f"spread_{spread_bps:.0f}bps")
         elif bot.feed.connected:
-            out.append("no_quote")
+            if thin:
+                sig.context["quote_unreliable_bps"] = None
+            else:
+                out.append("no_quote")
         return out
 
     def enter(self, sig, snap, session: str, now_utc: datetime) -> Optional[int]:
@@ -340,6 +354,20 @@ class OvernightDesk:
         except Exception:  # noqa: BLE001
             equity = bot.state.equity if bot.state else 0.0
         qty = size_shares(equity, snap.price, sig.entry, sig.stop, self.cfg.overnight_risk_pct, self.cfg.overnight_max_notional_pct)
+        # The active profile's position size applies to the desk too. On its own caps alone, one share of an
+        # index fund does not fit a small account and the desk never trades.
+        try:
+            from .profiles import EffectiveConfig, get_profile
+            ecfg = EffectiveConfig(self.cfg, get_profile(j, equity), 1.0, equity)
+            if ecfg.profile == "aggressive" and snap.price > 0 and getattr(self.cfg, "overnight_follow_profile", True):
+                room = equity * float(ecfg.max_pos_pct)
+                try:
+                    room = min(room, float(bot.broker.account().buying_power))
+                except Exception:  # noqa: BLE001
+                    pass
+                qty = max(qty, math.floor(room * 0.98 / max(snap.price, sig.entry)))
+        except Exception as exc:  # noqa: BLE001
+            self.log.warning("desk: profile sizing unavailable, using the desk caps: %s", exc)
         if qty < 1:
             safe(j.reject, sig.symbol, sig.setup, "ext:size_zero", sig.direction, None, now=now_utc.isoformat(timespec="seconds"))
             return None

@@ -134,7 +134,9 @@ def duties(journal, registry, cfg, bot=None) -> List[Dict[str, Any]]:
 
     def loss_repair():
         from . import losslab
-        return losslab.backfill(journal, feed, limit=40)
+        # the routine pass takes the newest losses first; the repair starts from the oldest, the ones this
+        # check is waiting on
+        return losslab.backfill(journal, feed, limit=60, oldest_first=True)
     out.append({"name": "loss reviews", "check": loss_reviews, "repair": loss_repair if feed is not None else None})
 
     def brain_fresh():

@@ -99,6 +99,7 @@ input.inp{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line)
 .alert.flash{animation:flash 1.2s ease-in-out infinite}
 @keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(255,170,0,0)}50%{box-shadow:0 0 0 4px rgba(255,170,0,.45)}}
 .alert b{font-family:'JetBrains Mono',monospace;white-space:nowrap}
+@media (max-width:520px){.alert{flex-direction:column;align-items:flex-start;gap:4px}.alert b{white-space:normal}}
 .err{background:#2a0a14;border:1px solid #4a0f1f;color:var(--red);padding:10px;border-radius:10px;font-size:12px;margin:10px 0}
 .ago{color:var(--dim);font-size:11px}
 .mvgrid{display:grid;grid-template-columns:1fr;gap:10px}
@@ -198,7 +199,7 @@ button.btn,.back,.filters select{min-height:44px}
   </div></div>
 <div id="toast" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a4d;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;display:none;z-index:40"></div>
 <div id="login"><form onsubmit="return doLogin()">
-  <h2>APEXPM WALLSTREET <span class="ago" style="letter-spacing:0">build 58</span></h2>
+  <h2>APEXPM WALLSTREET <span class="ago" style="letter-spacing:0">build 59</span></h2>
   <label>API address</label><input class="inp" id="l_api" placeholder="https://your-api-host (blank = this server)">
   <label>Dashboard token</label><input class="inp" id="l_tok" type="password" autocomplete="current-password">
   <button>Sign in</button>
@@ -409,7 +410,7 @@ function alertRow(a){
   const mins = (new Date(a.until || a.last) - new Date(a.since)) / 6e4;
   const span = a.active ? `still failing at the last check, ${stampET(a.last)}` : `cleared ${stampET(a.until)}${mins >= 1 ? ' · lasted ' + hold(mins) : ''}`;
   return `<div class="tr ${a.active ? 'wait' : ''}" style="${a.active ? '' : 'border-left:3px solid var(--line)'}">
-    <div class="tm">${etTime(a.since)}<span class="chip" style="font-size:9px;padding:2px 5px">System</span></div>
+    <div class="tm"><b style="color:#fff;font-weight:600">${etDate(a.since)}</b><span>${etTime(a.since)}</span><span class="chip" style="font-size:9px;padding:2px 5px">System</span></div>
     <div><div class="what">⚠ System check: ${a.duty}</div>
       <div class="sub">a job alert, not a trade${DUTY[a.duty] ? ' · should be true: ' + DUTY[a.duty].toLowerCase() : ''}${a.closed ? ' · closed by you' : ''}</div>
       <div class="px">Flagged ${stampET(a.since)} · ${span}${a.detail ? '<br>' + tidyTimes(a.detail) : ''}</div></div>
@@ -576,6 +577,7 @@ const isExt = t => t.desk || ['pre','ah','overnight'].includes(t.session);
 const STATUS_WORD = {open:'Open', pending:'Order working', closed:'Closed', cancelled:'Not filled'};
 const MODE_WORD = {PAPER:'paper', LIVE:'live money', DRY_RUN:'simulated', SHADOW:'shadow (simulated)', RESEARCH:'lab'};
 const etDay = iso => { const d = new Date(iso); return isNaN(d) ? String(iso||'').slice(0,10) : d.toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric'}); };
+const etDate = iso => { const d = new Date(iso); return isNaN(d) ? String(iso||'').slice(0,10) : d.toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'}); };
 const etTime = iso => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}); };
 // option contract in plain words: SPY261113C00750000 -> "SPY 750C" plus its expiry
 function contractName(occ){
@@ -590,11 +592,12 @@ function tradeRow(t){
   const c = contractName(t.contract);
   // every trade says what was bought, the price and time in, the price and time out, and how long it was held
   const sameDay = t.closed_at && etDay(t.opened_at) === etDay(t.closed_at);
-  const stamp = (iso, full) => full ? `${etDay(iso).split(', ').slice(1).join(', ')}, ${etTime(iso)}` : etTime(iso);
+  // the date is always shown, on the row and on both prices
+  const stamp = iso => `${etDate(iso)}, ${etTime(iso)}`;
   const heldNow = t.held_min!=null ? t.held_min : (live && t.opened_at ? (Date.now() - new Date(t.opened_at)) / 6e4 : null);
   const px = t.exit_price!=null
-    ? `In <b>$${fmt(t.entry)}</b> at ${stamp(t.opened_at, !sameDay)} → out <b>$${fmt(t.exit_price)}</b> at ${stamp(t.closed_at, !sameDay)}${t.exit_session && t.exit_session!==t.session ? ' '+sessChip(t.exit_session,true) : ''}<br>Held ${hold(heldNow)} · ${why(t.exit_reason)}`
-    : `${wait ? 'Order at' : 'In'} <b>$${fmt(t.entry)}</b> ${wait ? 'placed' : 'at'} ${stamp(t.opened_at, true)} · stop $${fmt(t.stop)} · target $${fmt(t.target)}` +
+    ? `In <b>$${fmt(t.entry)}</b> at ${stamp(t.opened_at)} → out <b>$${fmt(t.exit_price)}</b> at ${stamp(t.closed_at)}${t.exit_session && t.exit_session!==t.session ? ' '+sessChip(t.exit_session,true) : ''}<br>Held ${hold(heldNow)} · ${why(t.exit_reason)}`
+    : `${wait ? 'Order at' : 'In'} <b>$${fmt(t.entry)}</b> ${wait ? 'placed' : 'at'} ${stamp(t.opened_at)} · stop $${fmt(t.stop)} · target $${fmt(t.target)}` +
       (t.last_price!=null ? `<br>Last <b>$${fmt(t.last_price)}</b>${t.to_target!=null ? ` · $${fmt(Math.abs(t.to_target))} ${t.to_target >= 0 ? 'to target' : 'past target'}` : ''}${t.to_stop!=null ? ` · $${fmt(Math.abs(t.to_stop))} ${t.to_stop >= 0 ? 'above the stop' : 'through the stop'}` : ''}` : '') +
       (t.underlying_price!=null ? `<br>${t.symbol} last <b>$${fmt(t.underlying_price)}</b>` : '') +
       (live && heldNow!=null ? `<br>Held ${hold(heldNow)} so far${t.max_hold_min && !t.daily ? ' · max ' + hold(t.max_hold_min) : ''}` : '') +
@@ -604,7 +607,7 @@ function tradeRow(t){
               `<span class="chip st-${t.status}">${STATUS_WORD[t.status]||t.status}</span>`;
   const mode = MODE_WORD[t.mode] || (t.mode||'').toLowerCase();
   return `<div class="tr ${live?'live':wait?'wait':gone?'gone':''}">
-    <div class="tm">${etTime(t.opened_at)}${sessChip(t.session)}</div>
+    <div class="tm"><b style="color:#fff;font-weight:600">${etDate(t.opened_at)}</b><span>${etTime(t.opened_at)}</span>${sessChip(t.session)}</div>
     <div><div class="what">${side} ${t.qty} <span class="sym">${c ? c.name : t.symbol}</span>${c ? ` <span class="ago">${c.exp ? 'expires '+c.exp+' · ' : ''}option</span>` : ''}</div>
       <div class="sub">${nice(t.setup)}${t.desk?'<span class="chip t245" title="Overnight desk: pre-market, after-hours and 8 PM-4 AM, limit orders only">24/5</span>':''}${mode?` · ${mode}`:''}${t.source?` · from the scanner`:''}</div>
       <div class="px">${px}</div>${greeks(t)}</div>
