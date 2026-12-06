@@ -436,7 +436,8 @@ class Api:
             out.append({"name": n, "description": e.strategy.description, "status": self.reg.status(n),
                         "book": self.reg.book(n), "label": self.reg.label(n),
                         "mode": self.reg.mode_for(n), "symbols": e.symbols, "stats": st.__dict__ if st else None,
-                        "tags": list(getattr(e.strategy, "tags", ()) or ()),
+                        "tags": list(getattr(e.strategy, "tags", ()) or ()) + (["scanner picks"] if self.reg.scanner_paper(n) else []),
+                        "scanner_picks": self.reg.scanner_paper(n),
                         "history": hist.get(n, [])[-15:], "lab": lab.get(n),
                         "since": (hist[n][-1]["ts"] if hist.get(n) and hist[n][-1]["status"] == self.reg.status(n) else None),
                         "earned": self._earned(n),
@@ -821,6 +822,13 @@ class Api:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "profile": name}
 
+    def set_scanner_picks(self, name: str, on: bool, note: str = "") -> Dict[str, Any]:
+        """Let one paper strategy also order on the day's scanner picks (paper account only), or stop it."""
+        if name not in self.reg.names():
+            return {"ok": False, "error": "unknown_strategy"}
+        self.reg.set_scanner_paper(name, bool(on), (note or "").strip())
+        return {"ok": True, "name": name, "scanner_picks": self.reg.scanner_paper(name)}
+
     def set_status(self, name: str, status: str, note: str, confirm: str = "") -> Dict[str, Any]:
         """Promotion gate. To paper: typed confirmation word + a reason, journaled.
         To live: the server refuses unless the strategy passes the live readiness bar; no override."""
@@ -1099,6 +1107,8 @@ def make_handler(api: Api, token: str = ""):
             if path == "/api/strategy/status":
                 return self._json(api.set_status(str(body.get("name", "")), str(body.get("status", "")), str(body.get("note", "")),
                                                  str(body.get("confirm", ""))))
+            if path == "/api/strategy/scanner_picks":
+                return self._json(api.set_scanner_picks(str(body.get("name", "")), bool(body.get("on")), str(body.get("note", ""))))
             if path == "/api/settings/profile":
                 return self._json(api.set_profile(str(body.get("profile", "")), str(body.get("note", ""))))
             if path == "/api/alerts/close":

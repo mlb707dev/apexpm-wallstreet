@@ -437,6 +437,22 @@ class Bot:
             except Exception as exc:  # noqa: BLE001
                 self.log.warning("%s unscanned exit pass failed: %s", sym, exc)
 
+    def _scanner_pick_block(self, symbol: str, sig: Signal, now_et: datetime) -> Optional[str]:
+        """Extra gates for a paper order on a scanner pick: long only, never on the name's own earnings day, and
+        one pick held at a time (these are less familiar names than the core list)."""
+        if sig.direction != "long" or sig.context.get("asset") == "option" or sig.context.get("vehicle"):
+            return "scanner_pick:long_stock_only"
+        try:
+            if any(e["type"] == "earnings_self" for e in cal.earnings_events(self.journal, now_et.date(), [symbol])):
+                return "earnings_skip"
+        except Exception as exc:  # noqa: BLE001
+            self.log.warning("earnings check failed for %s: %s", symbol, exc)
+        core = set(self.cfg.symbols)
+        for t in list(self.journal.open_trades()) + list(self.journal.pending_trades()):
+            if t["symbol"] not in core and t["mode"] != "DRY_RUN" and '"scanner"' in (t["notes"] or ""):
+                return "scanner_pick:one_at_a_time"
+        return None
+
     def _scanner_lab_symbols(self, today: str) -> List[str]:
         """The scanner's current picks for the lab, least recently looked at first. Never ordered: these
         only ever reach the shadow book. Empty in a build without the scanner."""
@@ -599,9 +615,11 @@ class Bot:
             reject(symbol, "session", blocked)
             return taken
 
-        active = [] if shadow_only else self.registry.active(symbol)
+        # a scanner pick is lab-only, except for a paper strategy that has been switched on for picks
+        picks = shadow_only and symbol in self._scan_extra and "/" not in symbol
+        active = self.registry.scanner_active() if picks else ([] if shadow_only else self.registry.active(symbol))
         observing = self.registry.observing(symbol) if not shadow_only else \
-            [e.strategy for e in self.registry._entries.values() if not getattr(e.strategy, "inner", None)]
+            [e.strategy for e in self.registry._entries.values() if not getattr(e.strategy, "inner", None) and e.strategy not in active]
         for strat in active + observing:
             if is_desk_strategy(strat):
                 continue                      # extended-hours recipes run on the overnight desk only
@@ -668,6 +686,11 @@ class Bot:
                 if streak >= pause_n:
                     reject(symbol, strat.name, "paused_after_losses", sig.direction, json.dumps({"losses_in_a_row_today": streak, "limit": pause_n}))
                     continue
+            if picks:
+                why_pick = self._scanner_pick_block(symbol, sig, now_et)
+                if why_pick:
+                    reject(symbol, strat.name, why_pick, sig.direction)
+                    continue
             gates = riskmod.entry_gates(self.state, symbol=tsym, direction=sig.direction, now=now_utc,
                                         last_stop_iso=self.journal.last_stop_time(tsym, sig.direction), cfg=ecfg)
             if any(t["symbol"] == tsym for t in self.journal.pending_trades()):
@@ -727,6 +750,12 @@ class Bot:
                 self.log.info("%s sized down to buying power: %.3f -> %.3f shares (bp %.2f)", symbol, sz.qty, qty, bp)
                 sz = sz.__class__(qty, sz.dollar_risk * qty / sz.qty, sz.kelly_full, sz.kelly_used, sz.vol_scale, qty * tsnap.price)
                 sig.context["sized_to_buying_power"] = True
+            if picks and float(sz.qty) != int(sz.qty):      # not every listed name can be bought in fractions
+                qty = float(int(sz.qty))
+                if qty <= 0:
+                    reject(symbol, strat.name, "size:whole_share", sig.direction)
+                    continue
+                sz = sz.__class__(qty, sz.dollar_risk * qty / sz.qty, sz.kelly_full, sz.kelly_used, sz.vol_scale, qty * tsnap.price)
             if sig.direction == "short" and not getattr(self, "_shorting", True):
                 reject(symbol, strat.name, "short:not_enabled", sig.direction)   # cash account: broker would refuse
                 continue

@@ -99,6 +99,25 @@ class Registry:
             out.append(e.strategy)
         return out
 
+    # ---- scanner picks on paper -------------------------------------------
+    def scanner_paper(self, name: str) -> bool:
+        """May this strategy place paper orders on the day's scanner picks, beyond its own tickers?"""
+        return self.journal.get_state(f"scanner_paper:{name}") == "1"
+
+    def set_scanner_paper(self, name: str, on: bool, note: str = "") -> None:
+        self.journal.set_state(f"scanner_paper:{name}", "1" if on else "0")
+        with self.journal.tx() as c:
+            c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (?,?,?,?)",
+                      (utcnow(), name, f"scanner_picks:{'on' if on else 'off'}", note))
+
+    def scanner_active(self) -> List[Strategy]:
+        """Strategies that may order on a scanner pick: switched on one by one, on paper status, and only while
+        the account itself is a paper account. Never real money."""
+        if not getattr(self.cfg, "paper", False):
+            return []
+        return [e.strategy for name, e in self._entries.items()
+                if self.status(name) == "paper" and self.scanner_paper(name) and not getattr(e.strategy, "inner", None)]
+
     def observing(self, symbol: Optional[str] = None) -> List[Strategy]:
         """Research strategies: evaluated and journaled (DRY_RUN rows) but never ordered."""
         out = []
