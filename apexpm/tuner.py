@@ -317,14 +317,19 @@ def to_spec(c: Candidate, note: str = "") -> dict:
 # ---- orchestration -------------------------------------------------------------------
 def run(bases: List[str], symbols: List[str], n_per_base: int, seed: int, workers: int = 0,
         store_path: str = STORE, log=print, long_only: bool = False,
-        extra: Optional[Dict[str, List[dict]]] = None) -> Dict[str, dict]:
+        extra: Optional[Dict[str, List[dict]]] = None, deadline: Optional[float] = None) -> Dict[str, dict]:
     """Evaluate unexplored combos, append to the store, then select per base.
+    deadline: a time.time() value; once it passes, no further backtests start and selection runs on what the
+    store holds. Finished work is never lost (it is appended as it lands), so the rest is picked up by a later run.
     extra: {base: [overrides, ...]} combinations that must be evaluated this run on top of the sample
     (the brain's hints: what the live trades say would have paid, e.g. a longer hold)."""
+    import time
     from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures import TimeoutError as PoolTimeout
     store = load_store(store_path)
-    tasks = []
+    per_base = []
     for base in bases:
+        groups = []
         explored = {k for (k, s) in store if store[(k, s)]["base"] == base and all((k, sym) in store for sym in symbols)}
         hinted = []
         for h in (extra or {}).get(base, []):
@@ -335,21 +340,34 @@ def run(bases: List[str], symbols: List[str], n_per_base: int, seed: int, worker
             hinted.append(ov)
         for ov in hinted + sample_combos(base, n_per_base, seed, explored, long_only):
             k = combo_key(base, ov)
-            for sym in symbols:
-                if (k, sym) not in store:
-                    tasks.append({"base": base, "overrides": ov, "symbol": sym})
+            group = [{"base": base, "overrides": ov, "symbol": sym} for sym in symbols if (k, sym) not in store]
+            if group:
+                groups.append(group)
+        per_base.append(groups)
+    # one combo per base in turn, so a run that stops early has covered every base evenly
+    tasks = [t for row in itertools.zip_longest(*per_base) for group in row if group for t in group]
     log(f"tuner: {len(tasks)} backtests to run ({len(bases)} bases x {len(symbols)} symbols)")
     done = []
-    if tasks:
+    left = None if deadline is None else deadline - time.time()
+    if tasks and left is not None and left <= 0:
+        log(f"tuner: time budget already used, 0/{len(tasks)} run; the rest waits for a later run")
+    elif tasks:
         workers = workers or max(1, (os.cpu_count() or 2) - 1)
+        i = 0
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for i, rec in enumerate(ex.map(evaluate_task, tasks, chunksize=1), 1):
-                done.append(rec)
-                store[(rec["key"], rec["symbol"])] = rec
-                if i % 10 == 0 or i == len(tasks):
-                    append_store(done, store_path)
-                    done = []
-                    log(f"tuner: {i}/{len(tasks)}")
+            try:
+                # the iterator raises once the budget is spent and cancels everything not yet started
+                for i, rec in enumerate(ex.map(evaluate_task, tasks, chunksize=1, timeout=left), 1):
+                    done.append(rec)
+                    store[(rec["key"], rec["symbol"])] = rec
+                    if i % 10 == 0 or i == len(tasks):
+                        append_store(done, store_path)
+                        done = []
+                        log(f"tuner: {i}/{len(tasks)}")
+            except PoolTimeout:
+                log(f"tuner: time budget reached at {i}/{len(tasks)}; the rest waits for a later run")
+        if done:
+            append_store(done, store_path)
     out = {}
     for base in bases:
         inc, best, cands = select(base, store, symbols, long_only)
