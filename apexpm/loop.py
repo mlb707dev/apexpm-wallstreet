@@ -1147,6 +1147,8 @@ class Bot:
 
     # ---- run --------------------------------------------------------------
     def run_forever(self) -> None:
+        from . import netguard
+        netguard.install_timeouts()
         if self.cfg.run_dashboard:
             from .dashboard import serve
             serve(self.cfg, block=False, journal=self.journal)
@@ -1162,7 +1164,15 @@ class Bot:
             self.fast = FastLayer(self.cfg, list(self.cfg.symbols) + extra, self._on_tick, self._on_order)
             self.fast.start()
         self.log.info("loop every %ds; fast layer %s", self.cfg.scan_interval_sec, "on" if self.fast else "off")
+        from . import netguard
+
+        def note_stall(idle):
+            with self.journal.tx() as c:
+                c.execute("INSERT INTO strategy_events (ts, name, event, detail) VALUES (datetime('now'), 'watchdog', 'restart', ?)",
+                          (json.dumps({"stalled_sec": int(idle)}),))
+        netguard.start_watchdog(on_stall=note_stall)
         while True:
+            netguard.beat()
             try:
                 added = safe(variants.register_all, self.registry, self.journal) or []
                 for name in added:
