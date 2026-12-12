@@ -167,6 +167,29 @@ class Broker:
         log.info("submitted market %s %s x%s id=%s", side, symbol, qty, o.id)
         return str(o.id)
 
+    def submit_stop(self, symbol: str, qty: float, side: str, stop_price: float) -> Optional[str]:
+        """A stop order that rests at the broker. Whole shares: good till cancelled. A fractional quantity
+        can only be a day order, so the caller renews it each session."""
+        if self._refuse(f"stop {side} {symbol} x{qty} @ {stop_price:.2f}"):
+            return None
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import StopOrderRequest
+        whole = float(qty) == int(qty)
+        req = StopOrderRequest(symbol=symbol, qty=int(qty) if whole else qty,
+                               side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
+                               time_in_force=TimeInForce.GTC if whole else TimeInForce.DAY, stop_price=round(stop_price, 2))
+        o = self._client.submit_order(req)
+        log.info("submitted stop %s %s x%s @ %.2f id=%s", side, symbol, qty, stop_price, o.id)
+        return str(o.id)
+
+    def replace_stop(self, order_id: str, stop_price: float) -> Optional[str]:
+        """Move a resting stop. The broker answers with a new order that replaces the old one."""
+        if self._refuse(f"replace stop {order_id} @ {stop_price:.2f}") or not order_id:
+            return None
+        from alpaca.trading.requests import ReplaceOrderRequest
+        o = self._client.replace_order_by_id(order_id, ReplaceOrderRequest(stop_price=round(stop_price, 2)))
+        return str(o.id)
+
     def close_position(self, symbol: str) -> Optional[str]:
         """Flatten whatever the broker actually holds in `symbol`."""
         if self._refuse(f"close_position {symbol}"):

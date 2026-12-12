@@ -111,6 +111,10 @@ class Config:
     max_trades_per_day: int = field(default_factory=lambda: _i("MAX_TRADES_PER_DAY", 20))   # a cap, not a quota
     max_positions: int = field(default_factory=lambda: _i("MAX_POSITIONS", 3))
     stop_cooldown_min: int = field(default_factory=lambda: _i("STOP_COOLDOWN_MIN", 30))
+    # a stop order resting at the broker behind every open stock trade, this far (in units of the trade's
+    # risk) beyond the software stop: it still fires when the bot itself is down
+    safety_stop_enabled: bool = field(default_factory=lambda: _b("SAFETY_STOP_ENABLED", True))
+    safety_stop_buffer_r: float = field(default_factory=lambda: _f("SAFETY_STOP_BUFFER_R", 0.25))
     live_abort_delay_sec: int = field(default_factory=lambda: _i("LIVE_ABORT_DELAY_SEC", 10))
 
 

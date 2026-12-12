@@ -871,6 +871,12 @@ class Bot:
             if trade_is_desk(t, self.registry):
                 continue                      # limit-only exits on the overnight desk
             try:
+                from . import safety
+                if safety.ensure(self, t):
+                    continue                  # the broker-held stop fired; the trade is booked closed
+            except Exception as exc:  # noqa: BLE001
+                self.log.warning("safety stop check failed for trade #%d: %s", t["id"], exc)
+            try:
                 self._check_exit(t, now_utc, now_et, today)
             except Exception as exc:  # noqa: BLE001
                 self.log.exception("exit check failed for trade #%d: %s", t["id"], exc)
@@ -972,15 +978,21 @@ class Bot:
                     t = self.journal.get_trade(t["id"])
             except Exception as exc:  # noqa: BLE001
                 self.log.warning("trade #%d: could not confirm the entry fill before the exit: %s", t["id"], exc)
-            try:
-                exit_oid = self.broker.close_position(t["symbol"])
-            except Exception as exc:  # noqa: BLE001
-                if "position" in str(exc).lower() or "404" in str(exc):
-                    self.log.warning("trade #%d: broker holds no %s position; closing journal row (%s)", t["id"], t["symbol"], exc)
-                    reason = "broker_no_position"
-                else:
-                    raise
-            exit_price = self._fill_price(exit_oid, exit_price)
+            from . import safety
+            fired = safety.release(self, t)      # free the shares held by the broker stop; it may have fired first
+            if fired is not None:
+                exit_oid, reason = fired.id, "safety_stop"
+                exit_price = fired.filled_avg_price or exit_price
+            else:
+                try:
+                    exit_oid = self.broker.close_position(t["symbol"])
+                except Exception as exc:  # noqa: BLE001
+                    if "position" in str(exc).lower() or "404" in str(exc):
+                        self.log.warning("trade #%d: broker holds no %s position; closing journal row (%s)", t["id"], t["symbol"], exc)
+                        reason = "broker_no_position"
+                    else:
+                        raise
+                exit_price = self._fill_price(exit_oid, exit_price)
         if exit_price is None:
             exit_price = t["target"] if reason in ("target", "runner_target") else t["stop"] if reason.endswith("stop") else t["entry"]
             self.log.warning("trade #%d closed %s without a live price; recorded %.2f", t["id"], reason, exit_price)
@@ -1184,6 +1196,8 @@ class Bot:
                     self.log.info("market closed")
                     safe(self.journal.set_state, "heartbeat", datetime.now(timezone.utc).isoformat(timespec="seconds"))
                     safe(self.journal.set_state, "market", "closed")
+                    from . import safety
+                    safe(safety.sweep, self)      # a trade held past the close keeps a stop resting at the broker
                     self._maybe_daily_review()
                     maybe_weekly(self)
                 if self.broker.clock_is_open():
